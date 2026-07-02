@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>컨퍼런스 화면 자동/수동 크롭 및 보정 도구</title>
+    <style>
+        /* 기본 스타일 설정 */
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        h1, h2, h3 {
+            color: #2c3e50;
+        }
+
+        /* 레이아웃 설정 */
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        /* 상단 컨트롤 패널 */
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            padding: 20px;
+            background-color: #e9ecef;
+            border-radius: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        /* 버튼 및 입력 필드 스타일 */
+        input[type="file"] {
+            display: none;
+        }
+
+        .custom-file-upload {
+            border: 2px solid #007bff;
+            color: #007bff;
+            background-color: transparent;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .custom-file-upload:hover {
+            background-color: #007bff;
+            color: #fff;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: background-color 0.3s ease;
+            font-size: 1rem;
+        }
+
+        .btn-primary { background-color: #007bff; color: white; }
+        .btn-primary:hover { background-color: #0056b3; }
+        .btn-success { background-color: #28a745; color: white; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-secondary { background-color: #6c757d; color: white; }
+        .btn-secondary:hover { background-color: #5a6268; }
+        .btn-danger { background-color: #dc3545; color: white; }
+        .btn-danger:hover { background-color: #c82333; }
+        .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+
+        /* 메인 콘텐츠 영역 */
+        .main-content {
+            display: flex;
+            gap: 30px;
+            margin-bottom: 30px;
+            flex-wrap: wrap; /* 모바일 대응 */
+        }
+
+        /* 이미지 리스트 및 편집 영역 */
+        .image-list-container {
+            flex: 0 0 250px; /* 왼쪽 영역 고정 너비 설정 */
+            min-width: 250px;
+            background-color: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #dee2e6;
+        }
+
+        .editor-container {
+            flex: 3; /* 오른쪽 편집 영역을 더 넓게 설정 */
+            min-width: 400px;
+            background-color: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #dee2e6;
+        }
+
+        .image-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            max-height: 600px;
+            overflow-y: auto;
+            /* 윈도우 탐색기 큰 아이콘 스타일 */
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            gap: 10px;
+        }
+
+        .image-list li {
+            cursor: pointer;
+            border: 3px solid transparent;
+            border-radius: 8px;
+            overflow: hidden;
+            transition: border-color 0.3s ease, transform 0.3s ease;
+        }
+
+        .image-list li:hover {
+            transform: scale(1.05);
+        }
+
+        .image-list li.selected {
+            border-color: #007bff;
+        }
+
+        .image-list img {
+            width: 100%;
+            height: 80px; /* 썸네일 높이 고정 */
+            object-fit: cover; /* 이미지 비율 유지하며 채우기 */
+            display: block;
+        }
+
+        /* 보정 컨트롤 스타일 */
+        .adjustment-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 15px;
+            padding: 15px;
+            background-color: #e9ecef;
+            border-radius: 8px;
+            align-items: flex-start;
+            flex-direction: column; /* 세로 방향으로 배치 */
+        }
+
+        .auto-adjustment-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .control-group label {
+            font-size: 0.9rem;
+            min-width: 50px;
+        }
+
+        .control-group input[type="range"] {
+            width: 120px;
+        }
+
+        /* 캔버스 컨테이너 */
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            overflow: hidden;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        /* 크롭 영역 오버레이 스타일 */
+        #crop-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            border: 2px dashed #fff;
+            background-color: rgba(0, 0, 0, 0.3);
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5); /* 주변 어둡게 처리 */
+            pointer-events: none; /* 마우스 이벤트 통과 */
+            display: none; /* 초기에는 숨김 */
+        }
+        
+        /* 크롭 핸들 스타일 (추후 구현 예정) */
+        .crop-handle {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #fff;
+            border: 2px solid #007bff;
+            border-radius: 50%;
+            pointer-events: auto; /* 마우스 이벤트 받음 */
+        }
+        .handle-tl { top: -6px; left: -6px; cursor: nwse-resize; }
+        .handle-tr { top: -6px; right: -6px; cursor: nesw-resize; }
+        .handle-bl { bottom: -6px; left: -6px; cursor: nesw-resize; }
+        .handle-br { bottom: -6px; right: -6px; cursor: nwse-resize; }
+
+
+        /* 결과 영역 스타일 */
+        .results-container {
+            margin-top: 30px;
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .result-item {
+            background-color: #fff;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+        
+        .result-item:hover {
+            transform: translateY(-5px);
+        }
+
+        .result-item img {
+            width: 100%;
+            height: auto;
+            border-radius: 5px;
+            margin-bottom: 15px;
+        }
+
+        .result-item a {
+            display: inline-block;
+            padding: 8px 16px;
+            background-color: #28a745;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            transition: background-color 0.3s ease;
+        }
+
+        .result-item a:hover {
+            background-color: #218838;
+        }
+
+        /* 로딩 인디케이터 스타일 */
+        #loading {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+        .spinner {
+            border: 5px solid #f3f3f3; /* Light grey */
+            border-top: 5px solid #007bff; /* Blue */
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>컨퍼런스 화면 자동/수동 크롭 및 보정 도구</h1>
+    <p>여러 장의 컨퍼런스 사진에서 발표 화면만 자동으로 감지하여 저장하거나, 수동으로 영역을 지정하여 저장할 수 있습니다. 밝기, 대비, 선명도 등의 보정 기능도 제공합니다.</p>
+
+    <!-- 파일 업로드 및 제어 버튼 -->
+    <div class="controls">
+        <label for="file-upload" class="custom-file-upload">
+            <i class="fas fa-cloud-upload-alt"></i> 이미지 파일 선택 (여러 개 가능)
+        </label>
+        <input id="file-upload" type="file" multiple accept="image/*">
+        <button id="auto-crop-all-btn" class="btn-success" disabled>모든 이미지 자동 크롭 및 저장</button>
+        <button id="reset-btn" class="btn-danger" disabled>초기화</button>
+    </div>
+
+    <div class="main-content">
+        <!-- 왼쪽: 업로드된 이미지 목록 -->
+        <div class="image-list-container">
+            <h3>업로드된 이미지</h3>
+            <ul id="image-list" class="image-list">
+                <!-- 이미지 썸네일이 여기에 추가됩니다. -->
+            </ul>
+        </div>
+
+        <!-- 오른쪽: 이미지 편집 영역 (캔버스 및 수동 크롭) -->
+        <div class="editor-container">
+            <h3>이미지 편집 및 보정</h3>
+            
+            <!-- 보정 컨트롤 패널 추가 -->
+            <div class="adjustment-controls">
+                <div style="width: 100%; margin-bottom: 10px;">
+                    <strong>자동 보정 옵션:</strong>
+                </div>
+                <div class="auto-adjustment-group">
+                    <button id="auto-contrast-btn" class="btn-secondary btn-sm">자동 대비</button>
+                    <button id="grayscale-btn" class="btn-secondary btn-sm">흑백</button>
+                    <button id="invert-btn" class="btn-secondary btn-sm">색상 반전</button>
+                    <button id="sepia-btn" class="btn-secondary btn-sm">세피아</button>
+                </div>
+                <div style="width: 100%; margin: 10px 0;">
+                    <strong>수동 보정:</strong>
+                </div>
+                <div class="control-group">
+                    <label for="brightness">밝기</label>
+                    <input type="range" id="brightness" min="-100" max="100" value="0">
+                </div>
+                <div class="control-group">
+                    <label for="contrast">대비</label>
+                    <input type="range" id="contrast" min="-100" max="100" value="0">
+                </div>
+                <div class="control-group">
+                    <label for="saturation">채도</label>
+                    <input type="range" id="saturation" min="-100" max="100" value="0">
+                </div>
+                <div class="control-group">
+                    <label for="sharpness">선명도</label>
+                    <input type="range" id="sharpness" min="0" max="100" value="0">
+                </div>
+                <button id="reset-filters-btn" class="btn-secondary btn-sm" style="margin-top: 10px;">필터 초기화</button>
+            </div>
+
+            <div class="canvas-container">
+                <canvas id="main-canvas"></canvas>
+                <div id="crop-overlay">
+                    <!-- 수동 크롭을 위한 핸들들 (추후 구현 예정) -->
+                    <!-- <div class="crop-handle handle-tl"></div> -->
+                    <!-- <div class="crop-handle handle-tr"></div> -->
+                    <!-- <div class="crop-handle handle-bl"></div> -->
+                    <!-- <div class="crop-handle handle-br"></div> -->
+                </div>
+            </div>
+            <div class="controls" style="background: none; padding: 20px 0 0 0;">
+                <button id="save-crop-btn" class="btn-primary" disabled>현재 영역 저장</button>
+                <p id="crop-status" style="margin-left: auto; font-size: 0.9rem; color: #666;"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 하단: 결과물 목록 및 다운로드 -->
+    <div class="results-container">
+        <h3>저장된 화면 목록</h3>
+        <div id="results-grid" class="results-grid">
+            <!-- 크롭된 이미지 결과물이 여기에 추가됩니다. -->
+        </div>
+    </div>
+</div>
+
+<!-- 로딩 인디케이터 -->
+<div id="loading">
+    <div class="spinner"></div>
+    <p id="loading-text">OpenCV.js 로딩 중...</p>
+</div>
+
+<!-- OpenCV.js 라이브러리 로드 -->
+<script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
+
+<script>
+    // 전역 변수 설정
+    let uploadedImages = []; // 업로드된 이미지 파일 및 정보 저장
+    let currentImageIndex = -1; // 현재 선택된 이미지 인덱스
+    let isOpenCvReady = false; // OpenCV 라이브러리 로드 상태
+    let isDragging = false; // 수동 크롭 드래그 상태
+    let cropStart = { x: 0, y: 0 }; // 수동 크롭 시작 좌표
+    let cropEnd = { x: 0, y: 0 }; // 수동 크롭 끝 좌표
+    let canvas, ctx, cropOverlay, mainCanvasScale = 1; // 캔버스 관련 변수
+
+    // 보정 필터 값 저장 변수 (수정됨)
+    let filterValues = {
+        brightness: 0,
+        contrast: 0,
+        saturation: 0,
+        sharpness: 0,
+        invert: false, // 색상 반전 여부
+        sepia: false   // 세피아 필터 여부
+    };
+
+    // DOM 요소 참조
+    const fileUploadInput = document.getElementById('file-upload');
+    const imageListElement = document.getElementById('image-list');
+    const mainCanvasElement = document.getElementById('main-canvas');
+    const cropOverlayElement = document.getElementById('crop-overlay');
+    const saveCropBtn = document.getElementById('save-crop-btn');
+    const autoCropAllBtn = document.getElementById('auto-crop-all-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const resultsGridElement = document.getElementById('results-grid');
+    const loadingElement = document.getElementById('loading');
+    const loadingTextElement = document.getElementById('loading-text');
+    const cropStatusElement = document.getElementById('crop-status');
+
+    // 보정 컨트롤 DOM 요소 참조
+    const brightnessInput = document.getElementById('brightness');
+    const contrastInput = document.getElementById('contrast');
+    const saturationInput = document.getElementById('saturation');
+    const sharpnessInput = document.getElementById('sharpness');
+    const resetFiltersBtn = document.getElementById('reset-filters-btn');
+
+    // 자동 보정 버튼 DOM 요소 참조 (추가됨)
+    const autoContrastBtn = document.getElementById('auto-contrast-btn');
+    const grayscaleBtn = document.getElementById('grayscale-btn');
+    const invertBtn = document.getElementById('invert-btn');
+    const sepiaBtn = document.getElementById('sepia-btn');
+
+    // OpenCV 로드 완료 시 호출되는 함수
+    function onOpenCvReady() {
+        isOpenCvReady = true;
+        loadingElement.style.display = 'none';
+        console.log('OpenCV.js is ready.');
+    }
+
+    // 로딩 표시 함수
+    function showLoading(text) {
+        loadingTextElement.innerText = text;
+        loadingElement.style.display = 'flex';
+    }
+
+    // 로딩 숨김 함수
+    function hideLoading() {
+        loadingElement.style.display = 'none';
+    }
+
+    // 초기화 함수
+    function init() {
+        canvas = mainCanvasElement;
+        ctx = canvas.getContext('2d');
+        cropOverlay = cropOverlayElement;
+
+        // 파일 업로드 이벤트 리스너
+        fileUploadInput.addEventListener('change', handleFileUpload);
+
+        // 버튼 이벤트 리스너
+        saveCropBtn.addEventListener('click', saveCurrentCrop);
+        autoCropAllBtn.addEventListener('click', autoCropAllImages);
+        resetBtn.addEventListener('click', resetAll);
+
+        // 보정 컨트롤 이벤트 리스너
+        [brightnessInput, contrastInput, saturationInput, sharpnessInput].forEach(input => {
+            input.addEventListener('input', handleFilterChange);
+        });
+        resetFiltersBtn.addEventListener('click', resetFilters);
+
+        // 자동 보정 버튼 이벤트 리스너 (추가됨)
+        autoContrastBtn.addEventListener('click', applyAutoContrast);
+        grayscaleBtn.addEventListener('click', applyGrayscale);
+        invertBtn.addEventListener('click', toggleInvert);
+        sepiaBtn.addEventListener('click', toggleSepia);
+
+        // 캔버스 마우스 이벤트 리스너 (수동 크롭)
+        cropOverlay.parentElement.addEventListener('mousedown', startDrag);
+        cropOverlay.parentElement.addEventListener('mousemove', doDrag);
+        cropOverlay.parentElement.addEventListener('mouseup', endDrag);
+        // cropOverlay.parentElement.addEventListener('mouseleave', endDrag); // 캔버스 밖으로 나갔을 때 드래그 종료
+
+        // 윈도우 리사이즈 이벤트 리스너
+        window.addEventListener('resize', () => {
+            if (currentImageIndex !== -1) {
+                loadImageToCanvas(currentImageIndex); // 캔버스 크기 재조정
+            }
+        });
+    }
+
+    // 파일 업로드 처리 함수
+    function handleFileUpload(event) {
+        const files = event.target.files;
+        if (files.length === 0) return;
+
+        showLoading('이미지 파일을 불러오는 중입니다...');
+        
+        let loadedCount = 0;
+        const totalFiles = files.length;
+
+        Array.from(files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    uploadedImages.push({
+                        file: file,
+                        imgData: img,
+                        name: file.name,
+                        autoCropRect: null // 자동 감지된 영역 정보 저장
+                    });
+                    loadedCount++;
+                    if (loadedCount === totalFiles) {
+                        hideLoading();
+                        updateImageList();
+                        // 첫 번째 이미지를 자동으로 선택
+                        if (uploadedImages.length > 0) {
+                            selectImage(0);
+                        }
+                        updateButtonStates();
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+        fileUploadInput.value = ''; // 같은 파일 재업로드를 위해 초기화
+    }
+
+    // 필터 값 변경 처리 함수
+    function handleFilterChange(e) {
+        filterValues[e.target.id] = parseInt(e.target.value, 10);
+        if (currentImageIndex !== -1) {
+            loadImageToCanvas(currentImageIndex);
+        }
+    }
+
+    // 자동 대비 적용 함수 (추가됨)
+    function applyAutoContrast() {
+        contrastInput.value = 30; // 대비를 30으로 설정
+        filterValues.contrast = 30;
+        if (currentImageIndex !== -1) {
+            loadImageToCanvas(currentImageIndex);
+        }
+    }
+
+    // 흑백 적용 함수 (추가됨)
+    function applyGrayscale() {
+        saturationInput.value = -100; // 채도를 -100으로 설정
+        filterValues.saturation = -100;
+        if (currentImageIndex !== -1) {
+            loadImageToCanvas(currentImageIndex);
+        }
+    }
+
+    // 색상 반전 토글 함수 (추가됨)
+    function toggleInvert() {
+        filterValues.invert = !filterValues.invert;
+        // 버튼 스타일 변경으로 활성화 상태 표시 (선택 사항)
+        invertBtn.classList.toggle('btn-primary', filterValues.invert);
+        invertBtn.classList.toggle('btn-secondary', !filterValues.invert);
+        if (currentImageIndex !== -1) {
+            loadImageToCanvas(currentImageIndex);
+        }
+    }
+
+    // 세피아 토글 함수 (추가됨)
+    function toggleSepia() {
+        filterValues.sepia = !filterValues.sepia;
+        // 버튼 스타일 변경으로 활성화 상태 표시 (선택 사항)
+        sepiaBtn.classList.toggle('btn-primary', filterValues.sepia);
+        sepiaBtn.classList.toggle('btn-secondary', !filterValues.sepia);
+        if (currentImageIndex !== -1) {
+            loadImageToCanvas(currentImageIndex);
+        }
+    }
+
+    // 필터 초기화 함수 (수정됨)
+    function resetFilters() {
+        filterValues = { brightness: 0, contrast: 0, saturation: 0, sharpness: 0, invert: false, sepia: false };
+        brightnessInput.value = 0;
+        contrastInput.value = 0;
+        saturationInput.value = 0;
+        sharpnessInput.value = 0;
+        // 토글 버튼 스타일 초기화
+        invertBtn.classList.remove('btn-primary');
+        invertBtn.classList.add('btn-secondary');
+        sepiaBtn.classList.remove('btn-primary');
+        sepiaBtn.classList.add('btn-secondary');
+
+        if (currentImageIndex !== -1) {
+            loadImageToCanvas(currentImageIndex);
+        }
+    }
+
+    // 이미지 목록 업데이트 함수
+    function updateImageList() {
+        imageListElement.innerHTML = '';
+        uploadedImages.forEach((imageData, index) => {
+            const li = document.createElement('li');
+            const img = document.createElement('img');
+            img.src = imageData.imgData.src;
+            img.alt = imageData.name;
+            li.appendChild(img);
+            li.addEventListener('click', () => selectImage(index));
+            imageListElement.appendChild(li);
+        });
+    }
+
+    // 이미지 선택 처리 함수
+    async function selectImage(index) {
+        if (index < 0 || index >= uploadedImages.length) return;
+
+        currentImageIndex = index;
+        
+        // 목록에서 선택된 아이템 스타일 적용
+        Array.from(imageListElement.children).forEach((li, i) => {
+            li.classList.toggle('selected', i === index);
+        });
+
+        showLoading('이미지를 분석하고 있습니다...');
+        
+        // OpenCV가 로드될 때까지 대기
+        while (!isOpenCvReady) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+
+        // 자동 크롭 실행 및 캔버스에 로드
+        await detectScreen(index);
+        loadImageToCanvas(index);
+        
+        hideLoading();
+        updateButtonStates();
+    }
+
+    // 픽셀 데이터에 필터 적용 함수 (수정됨)
+    function applyFiltersToImageData(imageData) {
+        const data = imageData.data;
+        const width = imageData.width;
+        const height = imageData.height;
+        let tempData = new Uint8ClampedArray(data);
+
+        // 1. 선명도 (Sharpness) - 컨볼루션 연산
+        if (filterValues.sharpness > 0) {
+            const amount = filterValues.sharpness / 100;
+            // 간단한 샤프닝 커널
+            const kernel = [
+                0, -amount, 0,
+                -amount, 1 + 4 * amount, -amount,
+                0, -amount, 0
+            ];
+            
+            const outputData = new Uint8ClampedArray(data.length);
+            for (let y = 1; y < height - 1; y++) {
+                for (let x = 1; x < width - 1; x++) {
+                    for (let c = 0; c < 3; c++) { // R, G, B 채널
+                        let val = 0;
+                        for (let ky = -1; ky <= 1; ky++) {
+                            for (let kx = -1; kx <= 1; kx++) {
+                                const offset = ((y + ky) * width + (x + kx)) * 4;
+                                val += tempData[offset + c] * kernel[(ky + 1) * 3 + (kx + 1)];
+                            }
+                        }
+                        const destOffset = (y * width + x) * 4;
+                        outputData[destOffset + c] = Math.min(255, Math.max(0, val));
+                    }
+                    outputData[(y * width + x) * 4 + 3] = tempData[(y * width + x) * 4 + 3]; // Alpha
+                }
+            }
+            tempData = outputData;
+        }
+        
+        // 2. 밝기, 대비, 채도, 반전, 세피아 적용
+        for (let i = 0; i < data.length; i += 4) {
+            let r = tempData[i];
+            let g = tempData[i + 1];
+            let b = tempData[i + 2];
+
+            // 반전 (Invert)
+            if (filterValues.invert) {
+                r = 255 - r;
+                g = 255 - g;
+                b = 255 - b;
+            }
+
+            // 세피아 (Sepia)
+            if (filterValues.sepia) {
+                const tr = 0.393 * r + 0.769 * g + 0.189 * b;
+                const tg = 0.349 * r + 0.686 * g + 0.168 * b;
+                const tb = 0.272 * r + 0.534 * g + 0.131 * b;
+                r = Math.min(255, tr);
+                g = Math.min(255, tg);
+                b = Math.min(255, tb);
+            }
+
+            // 밝기 (Brightness)
+            r += filterValues.brightness;
+            g += filterValues.brightness;
+            b += filterValues.brightness;
+
+            // 대비 (Contrast)
+            const contrastFactor = (259 * (filterValues.contrast + 255)) / (255 * (259 - filterValues.contrast));
+            r = contrastFactor * (r - 128) + 128;
+            g = contrastFactor * (g - 128) + 128;
+            b = contrastFactor * (b - 128) + 128;
+
+            // 채도 (Saturation) - 그레이스케일과의 보간
+            if (filterValues.saturation !== 0) {
+                const gray = 0.2989 * r + 0.5870 * g + 0.1140 * b;
+                const satFactor = 1 + (filterValues.saturation / 100);
+                r = gray + (r - gray) * satFactor;
+                g = gray + (g - gray) * satFactor;
+                b = gray + (b - gray) * satFactor;
+            }
+
+            data[i] = Math.min(255, Math.max(0, r));
+            data[i + 1] = Math.min(255, Math.max(0, g));
+            data[i + 2] = Math.min(255, Math.max(0, b));
+        }
+
+        return imageData;
+    }
+
+    // 이미지를 캔버스에 로드하고 크롭 오버레이를 업데이트하는 함수
+    function loadImageToCanvas(index) {
+        const img = uploadedImages[index].imgData;
+        const rect = uploadedImages[index].autoCropRect;
+        
+        // 캔버스 컨테이너의 너비에 맞춰 캔버스 크기 및 스케일 조정
+        const containerWidth = canvas.parentElement.clientWidth;
+        mainCanvasScale = containerWidth / img.width;
+        canvas.width = containerWidth;
+        canvas.height = img.height * mainCanvasScale;
+
+        // 1. 원본 이미지를 임시 캔버스에 그림
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = canvas.width;
+        tempCanvas.height = canvas.height;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        // 2. 픽셀 데이터 가져와서 필터 적용
+        let imageData = tempCtx.getImageData(0, 0, canvas.width, canvas.height);
+        imageData = applyFiltersToImageData(imageData);
+
+        // 3. 보정된 이미지를 메인 캔버스에 그림
+        ctx.putImageData(imageData, 0, 0);
+
+        // 수동으로 설정된 영역이 있는지 확인
+        const manualWidth = Math.abs(cropEnd.x - cropStart.x);
+        const manualHeight = Math.abs(cropEnd.y - cropStart.y);
+
+        if (manualWidth > 0 && manualHeight > 0) {
+            // 수동으로 설정된 영역이 있으면 그것을 사용
+            const startX = Math.min(cropStart.x, cropEnd.x);
+            const startY = Math.min(cropStart.y, cropEnd.y);
+            setCropOverlay(startX, startY, manualWidth, manualHeight);
+            cropStatusElement.innerText = "이전에 설정한 영역이 유지됩니다. 필요시 드래그하여 수정하세요.";
+        } else if (rect) {
+            // 자동 감지된 영역이 있으면 크롭 오버레이 설정
+            setCropOverlay(rect.x, rect.y, rect.width, rect.height);
+            cropStatusElement.innerText = "화면이 자동으로 감지되었습니다. 필요시 드래그하여 수정하세요.";
+        } else {
+            // 감지된 영역이 없으면 전체 이미지를 선택 영역으로 설정
+            setCropOverlay(0, 0, canvas.width, canvas.height);
+            cropStatusElement.innerText = "화면을 감지하지 못했습니다. 드래그하여 영역을 지정해주세요.";
+        }
+    }
+
+    // OpenCV를 이용한 스크린 영역 자동 감지 함수 (핵심 로직)
+    async function detectScreen(index) {
+        const imgData = uploadedImages[index];
+        if (imgData.autoCropRect) return; // 이미 감지된 경우 스킵
+
+        const src = cv.imread(imgData.imgData); // 이미지를 OpenCV 매트릭스로 변환
+        const gray = new cv.Mat();
+        const blurred = new cv.Mat();
+        const edges = new cv.Mat();
+        const contours = new cv.MatVector();
+        const hierarchy = new cv.Mat();
+
+        try {
+            // 1. 그레이스케일 변환 및 블러링으로 노이즈 제거
+            cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY, 0);
+            cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+
+            // 2. Canny 엣지 검출
+            cv.Canny(blurred, edges, 75, 200);
+
+            // 3. 윤곽선 찾기
+            cv.findContours(edges, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+            let maxArea = 0;
+            let bestRect = null;
+
+            for (let i = 0; i < contours.size(); ++i) {
+                let cnt = contours.get(i);
+                let area = cv.contourArea(cnt);
+                
+                // 너무 작은 영역은 무시
+                if (area < src.rows * src.cols * 0.05) continue; 
+
+                let peri = cv.arcLength(cnt, true);
+                let approx = new cv.Mat();
+                cv.approxPolyDP(cnt, approx, 0.02 * peri, true);
+
+                // 4. 꼭짓점이 4개이고 볼록한 다각형(사각형)을 찾음
+                if (approx.rows === 4 && cv.isContourConvex(approx)) {
+                    if (area > maxArea) {
+                        maxArea = area;
+                        const rect = cv.boundingRect(approx);
+                        bestRect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+                    }
+                }
+                approx.delete();
+            }
+
+            // 감지된 결과 저장
+            uploadedImages[index].autoCropRect = bestRect;
+
+        } catch (err) {
+            console.error("OpenCV 오류:", err);
+        } finally {
+            // 메모리 해제
+            src.delete(); gray.delete(); blurred.delete(); edges.delete(); contours.delete(); hierarchy.delete();
+        }
+    }
+
+    // 크롭 오버레이 위치 및 크기 설정 함수
+    function setCropOverlay(x, y, width, height) {
+        // 좌표 및 크기를 캔버스 스케일에 맞게 변환
+        const scaledX = x * mainCanvasScale;
+        const scaledY = y * mainCanvasScale;
+        const scaledWidth = width * mainCanvasScale;
+        const scaledHeight = height * mainCanvasScale;
+
+        cropOverlay.style.left = `${scaledX}px`;
+        cropOverlay.style.top = `${scaledY}px`;
+        cropOverlay.style.width = `${scaledWidth}px`;
+        cropOverlay.style.height = `${scaledHeight}px`;
+        cropOverlay.style.display = 'block';
+
+        // 현재 선택된 좌표 저장 (원본 이미지 기준)
+        cropStart = { x: x, y: y };
+        cropEnd = { x: x + width, y: y + height };
+    }
+
+    // 수동 크롭 - 드래그 시작
+    function startDrag(e) {
+        // 캔버스 내에서의 마우스 좌표 계산
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / mainCanvasScale;
+        const y = (e.clientY - rect.top) / mainCanvasScale;
+        
+        cropStart = { x, y };
+        isDragging = true;
+        cropStatusElement.innerText = "드래그하여 영역을 선택하세요.";
+    }
+
+    // 수동 크롭 - 드래그 중
+    function doDrag(e) {
+        if (!isDragging) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / mainCanvasScale;
+        const y = (e.clientY - rect.top) / mainCanvasScale;
+        cropEnd = { x, y };
+
+        // 드래그 중인 영역을 오버레이로 표시
+        const width = Math.abs(cropEnd.x - cropStart.x);
+        const height = Math.abs(cropEnd.y - cropStart.y);
+        const startX = Math.min(cropStart.x, cropEnd.x);
+        const startY = Math.min(cropStart.y, cropEnd.y);
+        
+        setCropOverlay(startX, startY, width, height);
+    }
+
+    // 수동 크롭 - 드래그 종료
+    function endDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        cropStatusElement.innerText = "영역 선택이 완료되었습니다. 저장 버튼을 눌러주세요.";
+        updateButtonStates();
+    }
+
+    // 현재 선택된 영역 저장 함수
+    function saveCurrentCrop() {
+        if (currentImageIndex === -1) return;
+
+        showLoading('이미지를 처리하고 있습니다...');
+        
+        // 잠시 후 실행하여 로딩 화면이 나타나게 함
+        setTimeout(() => {
+            const img = uploadedImages[currentImageIndex].imgData;
+            const x = Math.min(cropStart.x, cropEnd.x);
+            const y = Math.min(cropStart.y, cropEnd.y);
+            const width = Math.abs(cropEnd.x - cropStart.x);
+            const height = Math.abs(cropEnd.y - cropStart.y);
+
+            if (width <= 0 || height <= 0) {
+                alert("유효한 영역을 선택해주세요.");
+                hideLoading();
+                return;
+            }
+
+            // 1. 전체 이미지에 필터 적용
+            const fullCanvas = document.createElement('canvas');
+            fullCanvas.width = img.width;
+            fullCanvas.height = img.height;
+            const fullCtx = fullCanvas.getContext('2d');
+            fullCtx.drawImage(img, 0, 0);
+            let fullImageData = fullCtx.getImageData(0, 0, img.width, img.height);
+            fullImageData = applyFiltersToImageData(fullImageData);
+            fullCtx.putImageData(fullImageData, 0, 0);
+
+            // 2. 크롭된 영역을 담을 캔버스 생성
+            const cropCanvas = document.createElement('canvas');
+            cropCanvas.width = width;
+            cropCanvas.height = height;
+            const cropCtx = cropCanvas.getContext('2d');
+
+            // 3. 보정된 전체 이미지에서 해당 영역만 잘라내어 그리기
+            cropCtx.drawImage(fullCanvas, x, y, width, height, 0, 0, width, height);
+
+            // 결과물 목록에 추가
+            addResultItem(cropCanvas.toDataURL('image/jpeg', 0.9), uploadedImages[currentImageIndex].name);
+            hideLoading();
+        }, 50);
+    }
+
+    // 모든 이미지 자동 크롭 및 저장 함수
+    async function autoCropAllImages() {
+        if (uploadedImages.length === 0) return;
+
+        showLoading('모든 이미지를 자동으로 처리하고 있습니다...');
+
+        for (let i = 0; i < uploadedImages.length; i++) {
+            // 아직 감지되지 않은 경우 감지 수행
+            await detectScreen(i);
+            
+            const imgData = uploadedImages[i];
+            let rect = imgData.autoCropRect;
+
+            // 감지된 영역이 없으면 전체 이미지를 사용
+            if (!rect) {
+                rect = { x: 0, y: 0, width: imgData.imgData.width, height: imgData.imgData.height };
+            }
+
+            // 1. 전체 이미지에 필터 적용
+            const fullCanvas = document.createElement('canvas');
+            fullCanvas.width = imgData.imgData.width;
+            fullCanvas.height = imgData.imgData.height;
+            const fullCtx = fullCanvas.getContext('2d');
+            fullCtx.drawImage(imgData.imgData, 0, 0);
+            let fullImageData = fullCtx.getImageData(0, 0, fullCanvas.width, fullCanvas.height);
+            fullImageData = applyFiltersToImageData(fullImageData);
+            fullCtx.putImageData(fullImageData, 0, 0);
+
+            // 2. 크롭된 영역을 담을 캔버스 생성
+            const cropCanvas = document.createElement('canvas');
+            cropCanvas.width = rect.width;
+            cropCanvas.height = rect.height;
+            const cropCtx = cropCanvas.getContext('2d');
+
+            // 3. 보정된 전체 이미지에서 감지된 영역을 잘라내어 그리기
+            cropCtx.drawImage(fullCanvas, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+
+            // 결과물 목록에 추가
+            addResultItem(cropCanvas.toDataURL('image/jpeg', 0.9), imgData.name);
+        }
+        hideLoading();
+        alert("모든 이미지 처리가 완료되었습니다. 하단 결과 목록을 확인해주세요.");
+    }
+
+    // 결과물 아이템 추가 함수
+    function addResultItem(dataUrl, originalName) {
+        const resultItem = document.createElement('div');
+        resultItem.className = 'result-item';
+
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        resultItem.appendChild(img);
+
+        // 다운로드 링크 생성
+        const downloadLink = document.createElement('a');
+        downloadLink.href = dataUrl;
+        // 파일명 생성 (예: original_cropped_1.jpg)
+        const fileName = originalName.substring(0, originalName.lastIndexOf('.')) || originalName;
+        downloadLink.download = `${fileName}_cropped.jpg`;
+        downloadLink.innerHTML = '<i class="fas fa-download"></i> 다운로드';
+        resultItem.appendChild(downloadLink);
+
+        resultsGridElement.appendChild(resultItem);
+        // resultsGridElement.scrollIntoView({ behavior: 'smooth' }); // 결과 영역으로 스크롤 이동 - 요청에 의해 주석 처리
+    }
+
+    // 초기화 함수
+    function resetAll() {
+        uploadedImages = [];
+        currentImageIndex = -1;
+        imageListElement.innerHTML = '';
+        resultsGridElement.innerHTML = '';
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        cropOverlay.style.display = 'none';
+        cropStart = { x: 0, y: 0 }; // 수동 크롭 영역 초기화
+        cropEnd = { x: 0, y: 0 }; // 수동 크롭 영역 초기화
+        fileUploadInput.value = '';
+        cropStatusElement.innerText = '';
+        resetFilters(); // 필터도 초기화
+        updateButtonStates();
+    }
+
+    // 버튼 상태 업데이트 함수
+    function updateButtonStates() {
+        const hasImages = uploadedImages.length > 0;
+        const isImageSelected = currentImageIndex !== -1;
+        const isCropSelected = cropOverlay.style.display !== 'none' && cropOverlay.style.width !== '0px';
+
+        autoCropAllBtn.disabled = !hasImages || !isOpenCvReady;
+        resetBtn.disabled = !hasImages;
+        saveCropBtn.disabled = !isImageSelected || !isCropSelected;
+    }
+
+    // 초기화 함수 실행
+    init();
+</script>
+
+<!-- Font Awesome 아이콘 로드 -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+
+</body>
+</html>
